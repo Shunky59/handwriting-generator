@@ -31,6 +31,11 @@
         .coord-inputs { display: flex; gap: 10px; align-items: center; }
         .coord-inputs label { display: flex; align-items: center; gap: 5px; color: #f8f8f2; }
         .coord-inputs input { width: 70px; padding: 4px; }
+        .coord-inputs input[type="checkbox"] { width: auto; }
+        #sidebar > * { flex-shrink: 0; }
+        #palette { display: flex; flex-wrap: wrap; gap: 5px; }
+        #palette button { background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 5px; cursor: pointer; }
+        #palette svg { display: block; width: 22px; height: 22px; background: none; box-shadow: none; fill: none; stroke: var(--text); }
         
         .btn-small { background: var(--highlight); color: #282a36; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.75rem; font-weight: bold; }
         .btn-danger { background: #ff5555; color: #fff; }
@@ -42,8 +47,8 @@
         
         .toggles-group { display: flex; gap: 15px; font-size: 0.85rem; align-items: center; background: #44475a; padding: 8px; border-radius: 5px; margin-bottom: 5px; }
         
-        #canvas-container { flex-grow: 1; padding: 40px; display: flex; justify-content: center; align-items: center; background-color: #12121c; position: relative; }
-        svg { background-color: var(--canvas); box-shadow: 0 10px 30px rgba(0,0,0,0.5); max-width: 100%; max-height: 100%; }
+        #canvas-container { flex-grow: 1; padding: 40px; display: flex; justify-content: center; align-items: center; background-color: #12121c; position: relative; overflow: auto; min-width: 0; }
+        svg { background-color: var(--canvas); box-shadow: 0 10px 30px rgba(0,0,0,0.5); margin: auto; flex-shrink: 0; touch-action: none; }
         
         /* Drag UI Feedback */
         .text-block-group { cursor: move; }
@@ -58,12 +63,22 @@
 
     <div id="sidebar">
         <h2>Plotter Controls</h2>
+        <div class="control-group" style="flex-shrink:0">
+            <div class="row"><label>Paper</label><select id="paper"></select></div>
+            <div class="row"><label>Ruling</label><select id="rule"></select></div>
+            <div class="coord-inputs"><label><input type="checkbox" id="land">Landscape</label><label>Pen mm <input type="number" id="pen" step="0.1" min="0.1"></label></div>
+            <div class="coord-inputs"><label>1st line <input type="number" id="top" step="0.5"></label><label>Margin <input type="number" id="margin" step="0.5"></label></div>
+            <div class="coord-inputs"><label><input type="checkbox" id="snap">Snap text to ruling</label></div>
+            <div class="coord-inputs"><label><input type="checkbox" id="actual">Actual size</label><input type="range" id="ppm" min="2" max="8" step="0.02" style="width:auto;flex:1" title="Calibrate: hold a real card to the screen and slide until they match"></div>
+            <div id="pageInfo" class="val-display" style="font-size:.8rem"></div>
+        </div>
         
         <div class="control-group">
             <div class="row">
-                <label>Text Blocks</label>
-                <button class="btn-small" id="addBlockBtn">+ Add Box</button>
+                <label>On this page</label>
+                <button class="btn-small" id="addBlockBtn">+ Text box</button>
             </div>
+            <div id="palette"></div>
             <div id="textBlocksList"></div>
         </div>
 
@@ -80,23 +95,25 @@
                     </select>
                 </div>
                 <button class="btn-secondary" id="loadFontBtn">📥 Manually Upload Font</button>
-                <input type="file" id="fontLoader" accept=".json,.ttf,.otf" style="display:none;">
+                <input type="file" id="fontLoader" accept=".json,.ttf,.otf" multiple style="display:none;">
             </div>
 
             <div class="toggles-group">
                 <label><input type="checkbox" id="underline" onchange="updateProp('underline', this.checked)"> Underline</label>
                 <label><input type="checkbox" id="strikethrough" onchange="updateProp('strikethrough', this.checked)"> Strike</label>
                 <label><input type="checkbox" id="italicsCheck" onchange="updateProp('italics', this.checked)"> Italics</label>
+                <label><input type="checkbox" id="wrap" onchange="updateProp('wrap', this.checked)"> Wrap</label>
             </div>
 
+            <div class="row"><button class="btn-small" onclick="duplicateBlock()">Duplicate box</button><button class="btn-small" onclick="updateProp('seed', 1+Math.floor(Math.random()*1e6))">Re-roll randomness</button></div>
             <div class="control-group">
                 <div class="row"><label>Rotation</label><span class="val-display" id="rotationVal">0°</span></div>
                 <input type="range" id="rotation" min="0" max="360" value="0" oninput="updateProp('rotation', this.value)">
             </div>
 
             <div class="control-group">
-                <div class="row"><label>Size (Scale)</label><span class="val-display" id="sizeVal">1.0</span></div>
-                <input type="range" id="size" min="0.1" max="15" step="0.1" value="1.0" oninput="updateProp('size', this.value)">
+                <div class="row"><label>Capital height (mm)</label><span class="val-display" id="sizeVal">1.0</span></div>
+                <input type="range" id="size" min="1.5" max="30" step="0.1" value="3.5" oninput="updateProp('size', this.value)">
             </div>
 
             <div class="control-group">
@@ -110,18 +127,18 @@
             </div>
 
             <div class="control-group">
-                <div class="row"><label>Line Height</label><span class="val-display" id="lineHeightVal">40</span></div>
-                <input type="range" id="lineHeight" min="20" max="100" value="40" oninput="updateProp('lineHeight', this.value)">
+                <div class="row"><label>Line spacing (mm)</label><span class="val-display" id="lineHeightVal">40</span></div>
+                <input type="range" id="lineHeight" min="4" max="40" step="0.05" value="6.35" oninput="updateProp('lineHeight', this.value)">
             </div>
 
             <div class="control-group">
-                <div class="row"><label>Handwriting Randomness</label><span class="val-display" id="randomVal">0</span></div>
+                <div class="row"><label>Handwriting Randomness</label><span class="val-display" id="randomnessVal">0</span></div>
                 <input type="range" id="randomness" min="0" max="10" step="0.5" value="0" oninput="updateProp('randomness', this.value)">
             </div>
 
             <div class="control-group">
                 <div class="row"><label>Baseline Wobble (Y)</label><span class="val-display" id="wobbleVal">0</span></div>
-                <input type="range" id="wobble" min="0" max="15" step="0.5" value="0" oninput="updateProp('wobble', this.value)">
+                <input type="range" id="wobble" min="0" max="3" step="0.1" value="0" oninput="updateProp('wobble', this.value)">
             </div>
 
             <div class="control-group">
@@ -130,6 +147,7 @@
             </div>
         </div>
         
+        <div id="shapePanel" class="control-group" style="display:none"></div>
         <div id="noSelectionMsg" style="color: #6272a4; font-size: 0.9rem; text-align: center; margin-top: 20px;">
             Select a text box on the canvas to edit its properties.
         </div>
@@ -158,57 +176,78 @@
             { name: "Aplenty", url: "./fonts/AplentyRegular-owWJq.ttf", type: "ttf" }
         ];
 
+        // Single-line TTFs trace each stroke out and back; keep only the first pass
+        function singleStroke(cmds) {
+            let cur, start, end, d = '', total = 0, kept = 0; const seen = new Set();
+            const f = p => p[0].toFixed(3) + ' ' + p[1].toFixed(3), k = p => p.map(v => Math.round(v * 20)).join();
+            const seg = (type, pts) => {
+                const a = cur, b = pts[pts.length - 1]; cur = b;
+                const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                if (type === 'L' && len < 0.01) return;
+                const all = [a, ...pts].map(k), key = [all.join(';'), all.slice().reverse().join(';')].sort()[0];
+                total += len; if (seen.has(key)) return; seen.add(key); kept += len;
+                if (!end || k(end) !== k(a)) d += 'M' + f(a);
+                d += type + pts.map(f).join(' '); end = b;
+            };
+            for (const c of cmds) {
+                if (c.type === 'M') cur = start = [c.x, c.y];
+                else if (c.type === 'L') seg('L', [[c.x, c.y]]);
+                else if (c.type === 'Q') seg('Q', [[c.x1, c.y1], [c.x, c.y]]);
+                else if (c.type === 'C') seg('C', [[c.x1, c.y1], [c.x2, c.y2], [c.x, c.y]]);
+                else if (c.type === 'Z') seg('L', [start]);
+            }
+            return { d, total, kept };
+        }
+
+        function convertFont(buffer) {
+            const ot = opentype.parse(buffer), k = 20 / ot.unitsPerEm, characters = {};
+            let total = 0, kept = 0;
+            for (let i = 32; i <= 126; i++) {
+                const ch = String.fromCharCode(i), g = ot.charToGlyph(ch), r = singleStroke(g.getPath(0, 20, 20).commands);
+                if (/[a-z]/i.test(ch)) { total += r.total; kept += r.kept; }
+                characters[ch] = { path: r.d, width: g.advanceWidth * k };
+            }
+            const cap = 20 - ot.charToGlyph('H').getPath(0, 20, 20).getBoundingBox().y1;
+            // Demo fonts stamp "DEMO" in place of every digit: use the built-in digits instead
+            const demo = characters['0'].path !== '' && characters['0'].path === characters['1'].path;
+            if (demo) for (let n = 0; n < 10; n++) {
+                const f = cap / 20, c = sharedSymbols[n];
+                characters[n] = { width: c.width * f, path: c.path.replace(/(-?[\d.]+),(-?[\d.]+)/g, (m, x, y) => `${x * f},${20 - (20 - y) * f}`) };
+            }
+            return { characters, demo, cap, fallback: fonts.default.fallback, outline: kept > total * 0.75,
+                kern: (a, b) => ot.getKerningValue(ot.charToGlyph(a), ot.charToGlyph(b)) * k };
+        }
+
+        function addFont(name, data) {
+            const id = 'font:' + name;
+            if (!fonts[id]) addFontToDropdown(id, name + (data.outline ? ' (outline)' : data.demo ? ' (demo: basic digits)' : ''));
+            fonts[id] = data;
+            return id;
+        }
+
         async function loadHostedFonts() {
-            for (const fontInfo of hostedFonts) {
+            for (const info of hostedFonts) {
                 try {
-                    const response = await fetch(fontInfo.url);
-                    if (!response.ok) throw new Error("Could not fetch " + fontInfo.url);
-                    
-                    if (fontInfo.type === 'json') {
-                        const fontData = await response.json();
-                        const fontId = 'hosted_' + Date.now() + Math.random();
-                        fonts[fontId] = {
-                            characters: fontData.characters,
-                            fallback: fontData.fallback || fonts.default.fallback
-                        };
-                        addFontToDropdown(fontId, fontInfo.name || fontData.name);
-                    } else if (fontInfo.type === 'ttf' || fontInfo.type === 'otf') {
-                        const buffer = await response.arrayBuffer();
-                        const otFont = opentype.parse(buffer);
-                        const fontId = 'hosted_' + Date.now() + Math.random();
-                        const convertedData = { characters: {}, fallback: fonts.default.fallback };
-                        
-                        for (let i = 32; i <= 126; i++) {
-                            const char = String.fromCharCode(i);
-                            const glyph = otFont.charToGlyph(char);
-                            const path = glyph.getPath(0, 20, 20);
-                            convertedData.characters[char] = { 
-                                path: path.toPathData(3), 
-                                width: glyph.advanceWidth * (20 / otFont.unitsPerEm) 
-                            };
-                        }
-                        fonts[fontId] = convertedData;
-                        addFontToDropdown(fontId, fontInfo.name || otFont.names.fontFamily.en);
-                    }
-                } catch (err) {
-                    console.error("Error auto-loading font:", fontInfo.name, err);
-                }
+                    const response = await fetch(info.url);
+                    if (!response.ok) throw new Error('Could not fetch ' + info.url);
+                    addFont(info.name, convertFont(await response.arrayBuffer()));
+                } catch (err) { console.error('Error auto-loading font:', info.name, err); }
             }
         }
         // ==========================================
 
         function createDefaultBlock(id, y) {
             return { 
-                id: id, text: id === 1 ? "Dear the people of Outer Space,\nWhat is going on?" : "New Text Box", 
-                x: 50, y: y, align: "left", font: "default", rotation: 0,
-                size: 1.0, letterSpacing: 5, wordSpacing: 20, lineHeight: 40,
+                id: id, text: id === 1 ? "Dear people of Outer Space,\nWhat is going on?" : "New Text Box", 
+                x: 8, y: y, wrap: true, seed: 1 + Math.floor(Math.random() * 1e6), align: "left", font: "default", rotation: 0,
+                size: 3.5, letterSpacing: 1, wordSpacing: 10, lineHeight: 6.35,
                 randomness: 0, wobble: 0, slant: 0, underline: false, strikethrough: false, italics: false,
                 _width: 0, _height: 0
             };
         }
 
         let blockIdCounter = 2;
-        let textBlocks = [createDefaultBlock(1, 100)];
+        let textBlocks = [createDefaultBlock(1, 21.35)];
         let selectedBlockId = null;
 
         // Shared baseline numbers/symbols
@@ -311,63 +350,25 @@
             document.getElementById('fontLoader').click();
         });
 
-        document.getElementById('fontLoader').addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            
-            const ext = file.name.split('.').pop().toLowerCase();
-            const reader = new FileReader();
-            
-            if (ext === 'json') {
-                reader.onload = (event) => {
-                    try {
-                        const fontData = JSON.parse(event.target.result);
-                        if (!fontData.name || !fontData.characters) throw new Error("Invalid JSON");
-                        const fontId = 'manual_' + Date.now();
-                        fonts[fontId] = { characters: fontData.characters, fallback: fontData.fallback || fonts.default.fallback };
-                        addFontToDropdown(fontId, fontData.name);
-                        
-                        if (selectedBlockId !== null) {
-                            document.getElementById('fontSelect').value = fontId;
-                            updateProp('font', fontId);
-                        }
-                    } catch (err) {
-                        alert("Error loading JSON font.");
+        document.getElementById('fontLoader').addEventListener('change', async (e) => {
+            for (const file of e.target.files) {
+                try {
+                    let name, data;
+                    if (/\.json$/i.test(file.name)) {
+                        const j = JSON.parse(await file.text());
+                        if (!j.characters) throw new Error('Invalid JSON');
+                        name = j.name || file.name;
+                        data = { characters: j.characters, cap: j.cap || 20, fallback: j.fallback || fonts.default.fallback };
+                    } else {
+                        data = convertFont(await file.arrayBuffer());
+                        name = file.name.replace(/(-\w+)?\.\w+$/, '').replace(/(SingleLine|Regular)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
                     }
-                    e.target.value = ''; 
-                };
-                reader.readAsText(file);
-            } 
-            else if (ext === 'ttf' || ext === 'otf') {
-                reader.onload = (event) => {
-                    try {
-                        const buffer = event.target.result;
-                        const otFont = opentype.parse(buffer);
-                        const fontId = 'manual_' + Date.now();
-                        const fontName = otFont.names.fontFamily ? otFont.names.fontFamily.en : file.name;
-                        
-                        const convertedData = { characters: {}, fallback: fonts.default.fallback };
-                        for (let i = 32; i <= 126; i++) {
-                            const char = String.fromCharCode(i);
-                            const glyph = otFont.charToGlyph(char);
-                            const path = glyph.getPath(0, 20, 20);
-                            convertedData.characters[char] = { path: path.toPathData(3), width: glyph.advanceWidth * (20 / otFont.unitsPerEm) };
-                        }
-                        
-                        fonts[fontId] = convertedData;
-                        addFontToDropdown(fontId, fontName);
-                        
-                        if (selectedBlockId !== null) {
-                            document.getElementById('fontSelect').value = fontId;
-                            updateProp('font', fontId);
-                        }
-                    } catch(err) {
-                        alert("Error parsing TTF/OTF font.");
-                    }
-                    e.target.value = ''; 
-                };
-                reader.readAsArrayBuffer(file);
+                    const id = addFont(name, data);
+                    if (selectedBlockId !== null) { document.getElementById('fontSelect').value = id; updateProp('font', id); }
+                } catch (err) { alert('Could not load ' + file.name); }
             }
+            renderText();
+            e.target.value = '';
         });
 
         function renderTextBlocksUI() {
@@ -380,12 +381,13 @@
                         selectBlock(block.id);
                     }
                 };
+                div.dataset.id = block.id;
                 div.innerHTML = `
                     <div class="row">
                         <strong>Text Box ${index + 1}</strong>
                         ${textBlocks.length > 1 ? `<button class="btn-small btn-danger" onclick="removeBlock(${block.id})">Remove</button>` : ''}
                     </div>
-                    <textarea rows="2" oninput="updateBlockData(${block.id}, 'text', this.value)">${block.text}</textarea>
+                    <textarea rows="2" oninput="updateBlockData(${block.id}, 'text', this.value)"></textarea>
                     <div class="coord-inputs">
                         <label>Align: 
                             <select onchange="updateBlockData(${block.id}, 'align', this.value)">
@@ -398,6 +400,11 @@
                         <label>Y: <input type="number" id="block-y-${block.id}" value="${block.y}" oninput="updateBlockData(${block.id}, 'y', this.value)"></label>
                     </div>
                 `;
+                if (block.type) {
+                    div.querySelector('textarea').remove();
+                    div.querySelector('select').parentNode.remove();
+                    div.querySelector('strong').textContent = `${block.kind} ${index + 1}`;
+                } else div.querySelector('textarea').value = block.text;
                 textBlocksList.appendChild(div);
             });
         }
@@ -428,7 +435,7 @@
                     document.getElementById('slantVal').innerText = block.slant + "°";
                 }
                 if (key === 'slant') {
-                    block.italics = (value !== 0);
+                    block.italics = parseFloat(value) !== 0;
                     document.getElementById('italicsCheck').checked = block.italics;
                 }
                 
@@ -445,12 +452,15 @@
 
         function selectBlock(id) {
             selectedBlockId = id;
-            renderTextBlocksUI();
+            document.querySelectorAll('.text-block-card').forEach(d => d.classList.toggle('active', +d.dataset.id === id));
+            renderText();
             
             if (id !== null) {
                 const block = textBlocks.find(b => b.id === id);
-                document.getElementById('propertiesPanel').style.display = 'flex';
+                document.getElementById('propertiesPanel').style.display = block.type ? 'none' : 'flex';
+                document.getElementById('shapePanel').style.display = block.type ? 'flex' : 'none';
                 document.getElementById('noSelectionMsg').style.display = 'none';
+                if (block.type) return syncShape(block);
                 
                 document.getElementById('fontSelect').value = block.font;
                 ['rotation', 'size', 'letterSpacing', 'wordSpacing', 'lineHeight', 'randomness', 'wobble', 'slant'].forEach(key => {
@@ -462,20 +472,23 @@
                 document.getElementById('underline').checked = block.underline;
                 document.getElementById('strikethrough').checked = block.strikethrough;
                 document.getElementById('italicsCheck').checked = block.italics;
+                document.getElementById('wrap').checked = block.wrap;
                 
                 updateDimensionsDisplay(block);
             } else {
                 document.getElementById('propertiesPanel').style.display = 'none';
+                document.getElementById('shapePanel').style.display = 'none';
                 document.getElementById('noSelectionMsg').style.display = 'block';
             }
         }
 
         function updateDimensionsDisplay(block) {
-            document.getElementById('boxDimensions').innerText = `Width: ${Math.round(block._width)}px | Height: ${Math.round(block._height)}px`;
+            document.getElementById('boxDimensions').innerText = `Width: ${block._width.toFixed(1)} mm | Height: ${block._height.toFixed(1)} mm`;
         }
 
         function removeBlock(id) {
             textBlocks = textBlocks.filter(b => b.id !== id);
+            renderTextBlocksUI();
             if (selectedBlockId === id) {
                 const nextId = textBlocks.length > 0 ? textBlocks[0].id : null;
                 renderText();
@@ -486,192 +499,317 @@
             }
         }
 
-        document.getElementById('addBlockBtn').addEventListener('click', () => {
-            const newBlock = createDefaultBlock(blockIdCounter++, 300);
-            textBlocks.push(newBlock);
-            renderText(); 
-            selectBlock(newBlock.id);
-        });
+        const PAPERS = { 'Index card 3×5 in': [127, 76.2], 'Index card 4×6 in': [152.4, 101.6], 'Index card 5×8 in': [203.2, 127], 'A7': [105, 74], 'A6': [148, 105], 'A5': [210, 148], 'Half letter': [215.9, 139.7], 'US Letter': [279.4, 215.9], 'A4': [297, 210], 'US Legal': [355.6, 215.9] };
+        const RULES = { 'Blank': 0, 'Narrow ¼ in': 6.35, 'College 7.1 mm': 7.1, 'Wide 8.7 mm': 8.7, 'Graph 5 mm': 5, 'Graph ¼ in': 6.35, 'Dot grid 5 mm': 5 };
+        const page = { paper: 'Index card 3×5 in', rule: 'Narrow ¼ in', snap: true, land: true, top: 15, margin: 6, pen: 0.5, actual: false, ppm: 3.78 };
+        const $ = id => document.getElementById(id);
+        const dims = () => { const [long, short] = PAPERS[page.paper]; return page.land ? [long, short] : [short, long]; };
+        const rng = seed => () => (seed = seed * 48271 % 2147483647) / 2147483647;
+        const clean = t => t.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...');
+        function el(tag, attrs, parent) {
+            const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+            for (const k in attrs) e.setAttribute(k, attrs[k]);
+            parent.appendChild(e);
+            return e;
+        }
+
+        function drawGuides(W, H) {
+            const r = RULES[page.rule], g = el('g', { id: 'guides', 'pointer-events': 'none' }, canvas);
+            let lines = '', dots = '', ticks = '';
+            if (r && page.rule.startsWith('Dot')) {
+                for (let y = page.top % r; y < H; y += r) for (let x = r; x < W; x += r) dots += `M${x},${y}h0`;
+            } else if (r) {
+                const graph = page.rule.startsWith('Graph');
+                for (let y = graph ? page.top % r : page.top; y < H; y += r) lines += `M0,${y}H${W}`;
+                if (graph) for (let x = r; x < W; x += r) lines += `M${x},0V${H}`;
+            }
+            el('path', { d: lines, stroke: '#9cc4e4', 'stroke-width': 0.25, fill: 'none' }, g);
+            el('path', { d: dots, stroke: '#999', 'stroke-width': 0.6, 'stroke-linecap': 'round' }, g);
+            el('path', { d: `M${page.margin},0V${H}`, stroke: '#e89a9a', 'stroke-width': 0.3 }, g);
+            const label = (x, y, t) => el('text', { x, y, fill: '#888', 'font-size': 2, 'text-anchor': 'middle' }, g).textContent = t;
+            for (let x = 5; x < W; x += 5) { ticks += `M${x},0v${x % 10 ? 1 : 2}`; if (x % 20 === 0) label(x, 4, x); }
+            for (let y = 5; y < H; y += 5) { ticks += `M0,${y}h${y % 10 ? 1 : 2}`; if (y % 20 === 0) label(4, y + 0.7, y); }
+            el('path', { d: ticks, stroke: '#888', 'stroke-width': 0.2 }, g);
+        }
 
         function renderText() {
-            canvas.innerHTML = ''; 
+            const [W, H] = dims(), box = $('canvas-container'), rule = page.snap ? RULES[page.rule] : 0;
+            const zoom = page.actual ? page.ppm : Math.max(1, Math.min((box.clientWidth - 80) / W, (box.clientHeight - 80) / H));
+            canvas.innerHTML = '';
+            canvas.setAttribute('viewBox', `0 0 ${W} ${H}`);
+            canvas.style.width = W * zoom + 'px'; canvas.style.height = H * zoom + 'px';
+            drawGuides(W, H);
+            let over = false;
 
-            textBlocks.forEach(block => {
-                const lines = block.text.split('\n');
-                let maxBlockWidth = 0;
-                const lineMetrics = [];
-                const activeFont = fonts[block.font] || fonts.default;
+            const area = b => b.type ? b.w * b.h : -1;
+            [...textBlocks].sort((m, n) => area(n) - area(m)).forEach(b => {
+                if (b.type) { if (drawShape(b, W, H)) over = true; return; }
+                const font = fonts[b.font] || fonts.default, rand = rng(b.seed), s = b.size / (font.cap || 20);
+                if (rule) b.y = +(page.top + Math.max(0, Math.round((b.y - page.top) / rule)) * rule).toFixed(2);
+                const pitch = rule ? rule * Math.max(1, Math.round(b.lineHeight / rule)) : b.lineHeight;
+                const adv = (c, n) => c === ' ' ? b.wordSpacing : (font.characters[c] || font.fallback).width + b.letterSpacing + (n && font.kern ? font.kern(c, n) : 0);
+                const measure = t => [...t].reduce((w, c, i) => w + adv(c, t[i + 1]), 0) * s;
 
-                lines.forEach((line) => {
-                    let lineWidth = 0;
-                    for (let i = 0; i < line.length; i++) {
-                        const char = line[i];
-                        if (char === ' ') lineWidth += block.wordSpacing;
-                        else {
-                            const charData = activeFont.characters[char] || activeFont.fallback;
-                            lineWidth += charData.width + block.letterSpacing;
-                        }
-                    }
-                    const scaledWidth = lineWidth * block.size;
-                    lineMetrics.push({ text: line, scaledWidth: scaledWidth });
-                    if (scaledWidth > maxBlockWidth) maxBlockWidth = scaledWidth;
+                const lines = [];
+                clean(b.text).split('\n').forEach(paragraph => {
+                    if (!b.wrap) return lines.push(paragraph);
+                    let line = null;
+                    paragraph.split(' ').forEach(word => {
+                        const next = line === null ? word : line + ' ' + word;
+                        if (line !== null && measure(next) > W - b.x - 3) { lines.push(line); line = word; } else line = next;
+                    });
+                    lines.push(line);
                 });
 
-                block._width = maxBlockWidth;
-                block._height = lines.length * (block.lineHeight * block.size);
+                const widths = lines.map(measure), bw = Math.max(...widths, 1), bh = (lines.length - 1) * pitch + b.size * 1.6;
+                b._width = bw; b._height = bh;
+                if (b.x < 0 || b.x + bw > W || b.y - b.size < 0 || b.y + (lines.length - 1) * pitch > H) over = true;
 
-                const groupEl = document.createElementNS("http://www.w3.org/2000/svg", "g");
-                groupEl.setAttribute("class", `text-block-group ${block.id === selectedBlockId ? 'selected' : ''}`);
-                groupEl.setAttribute("data-id", block.id);
-                
-                const cx = maxBlockWidth / 2;
-                const cy = block._height / 2;
-                groupEl.setAttribute("transform", `translate(${block.x}, ${block.y}) rotate(${block.rotation || 0}, ${cx}, ${cy})`);
+                const g = el('g', { class: `text-block-group ${b.id === selectedBlockId ? 'selected' : ''}`, 'data-id': b.id,
+                    transform: `translate(${b.x}, ${b.y}) rotate(${b.rotation || 0}, ${bw / 2}, ${bh / 2 - b.size})` }, canvas);
+                el('rect', { class: 'hitbox', x: -1, y: -b.size * 1.2, width: bw + 2, height: bh + b.size * 0.2, style: 'stroke-width:0.4' }, g);
 
-                const hitbox = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-                hitbox.setAttribute("class", "hitbox");
-                hitbox.setAttribute("x", -10); 
-                hitbox.setAttribute("y", -10);
-                hitbox.setAttribute("width", maxBlockWidth + 20);
-                hitbox.setAttribute("height", block._height + 10);
-                groupEl.appendChild(hitbox);
+                lines.forEach((line, n) => {
+                    let x = b.align === 'center' ? (bw - widths[n]) / 2 : b.align === 'right' ? bw - widths[n] : 0;
+                    const y = n * pitch;
+                    let deco = '';
+                    if (b.underline) deco += `M${x},${y + b.size * 0.2}h${widths[n]}`;
+                    if (b.strikethrough) deco += `M${x},${y - b.size * 0.4}h${widths[n]}`;
+                    if (deco) el('path', { d: deco, stroke: '#000', 'stroke-width': page.pen, fill: 'none' }, g);
 
-                let currentY = 0;
-
-                lineMetrics.forEach((lineData) => {
-                    let currentX = 0;
-                    if (block.align === 'center') currentX += (maxBlockWidth - lineData.scaledWidth) / 2;
-                    if (block.align === 'right') currentX += (maxBlockWidth - lineData.scaledWidth);
-
-                    if (block.underline || block.strikethrough) {
-                        const lineEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
-                        let paths = "";
-                        const unscaledWidth = lineData.scaledWidth / block.size;
-                        if (block.underline) paths += `M0,22 L${unscaledWidth},22 `; 
-                        if (block.strikethrough) paths += `M0,10 L${unscaledWidth},10 `;
-                        
-                        lineEl.setAttribute("d", paths);
-                        lineEl.setAttribute("stroke", "#000");
-                        lineEl.setAttribute("stroke-width", 2 / block.size);
-                        lineEl.setAttribute("fill", "none");
-                        lineEl.setAttribute("transform", `translate(${currentX}, ${currentY}) scale(${block.size}) skewX(${block.slant})`); 
-                        groupEl.appendChild(lineEl);
-                    }
-
-                    for (let i = 0; i < lineData.text.length; i++) {
-                        const char = lineData.text[i];
-                        if (char === ' ') {
-                            currentX += block.wordSpacing * block.size;
-                            continue;
+                    [...line].forEach((c, i) => {
+                        const data = font.characters[c] || font.fallback;
+                        if (c !== ' ' && data.path) {
+                            const wob = (rand() - 0.5) * b.wobble, turn = (rand() - 0.5) * b.randomness, sc = s * (1 + (rand() - 0.5) * 0.04 * b.randomness);
+                            el('path', { d: data.path, stroke: '#000', 'stroke-width': page.pen / sc, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                                transform: `translate(${x}, ${y + wob}) scale(${sc}) skewX(${b.slant}) rotate(${turn}) translate(0, -20)` }, g);
                         }
-
-                        const charData = activeFont.characters[char] || activeFont.fallback;
-                        const wobbleY = block.wobble > 0 ? (Math.random() * block.wobble) - (block.wobble / 2) : 0;
-                        
-                        let randScale = 1;
-                        let randRotate = 0;
-                        if (block.randomness > 0) {
-                            randScale += ((Math.random() * 0.04 * block.randomness) - (0.02 * block.randomness));
-                            randRotate = (Math.random() * block.randomness) - (block.randomness / 2); 
-                        }
-
-                        if (charData.path !== "") {
-                            const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
-                            pathEl.setAttribute("d", charData.path);
-                            pathEl.setAttribute("stroke", "#000000");
-                            pathEl.setAttribute("stroke-width", 2 / block.size);
-                            pathEl.setAttribute("fill", "none");
-                            pathEl.setAttribute("stroke-linecap", "round");
-                            pathEl.setAttribute("stroke-linejoin", "round");
-
-                            pathEl.setAttribute("transform", 
-                                `translate(${currentX}, ${currentY + wobbleY}) 
-                                 scale(${block.size * randScale}) 
-                                 skewX(${block.slant})
-                                 rotate(${randRotate})`
-                            );
-                            groupEl.appendChild(pathEl);
-                        }
-                        
-                        let xAdvance = (charData.width + block.letterSpacing) * block.size;
-                        if (block.randomness > 0) xAdvance += (Math.random() * block.randomness * 0.5) - (block.randomness * 0.25);
-                        currentX += xAdvance;
-                    }
-                    currentY += block.lineHeight * block.size;
+                        x += adv(c, line[i + 1]) * s;
+                    });
                 });
-                
-                canvas.appendChild(groupEl);
+                syncXY(b);
             });
+
+            const sel = textBlocks.find(b => b.id === selectedBlockId);
+            if (sel && sel.type) {
+                const g = el('g', { class: 'text-block-group', 'data-id': sel.id, transform: shapeTransform(sel) }, canvas);
+                el('circle', { class: 'hitbox handle', cx: sel.w + 1, cy: sel.h + 1, r: 1.6, style: 'fill:#50fa7b;stroke:none;cursor:nwse-resize' }, g);
+            }
+
+            $('pageInfo').textContent = `${W} × ${H} mm (${(W / 25.4).toFixed(2)} × ${(H / 25.4).toFixed(2)} in)` + (over ? ' ⚠ Something runs off the page' : '');
+            try { localStorage.setItem('plotterState', JSON.stringify({ page, textBlocks })); } catch (e) {}
         }
 
+        // ---------- Shapes (all sizes in mm) ----------
+        // name: [width, height, keep proportions]
+        const KINDS = { 'Box': [40, 25, false], 'Circle': [20, 20, true], 'Heart': [20, 18, true], 'Star': [22, 22, true], 'Triangle': [22, 19, true], 'Diamond': [18, 24, true], 'Hexagon': [20, 23, true], 'Speech bubble': [40, 28, false], 'Arrow': [30, 8, false], 'Line': [40, 4, false] };
+
+        function outline({ kind, w, h, round, points }) {
+            const P = (...pts) => pts.map(([u, v]) => [u * w, v * h]);
+            const curve = (n, fn) => Array.from({ length: n + 1 }, (_, i) => fn(i / n, i));
+            const ring = (n, radius = () => 1) => curve(n, (t, i) => {
+                const a = t * 2 * Math.PI - Math.PI / 2;
+                return [w / 2 * (1 + radius(i) * Math.cos(a)), h / 2 * (1 + radius(i) * Math.sin(a))];
+            });
+            if (kind === 'Box') {
+                const r = Math.min(round, w / 2, h / 2);
+                if (!r) return [P([0, 0], [1, 0], [1, 1], [0, 1], [0, 0])];
+                const pts = [[w - r, r, -1], [w - r, h - r, 0], [r, h - r, 1], [r, r, 2]].flatMap(([x, y, q]) =>
+                    curve(16, t => [x + r * Math.cos((q + t) * Math.PI / 2), y + r * Math.sin((q + t) * Math.PI / 2)]));
+                return [[...pts, pts[0]]];
+            }
+            if (kind === 'Circle') return [ring(120)];
+            if (kind === 'Star') return [ring(points * 2, i => i % 2 ? 0.42 : 1)];
+            if (kind === 'Diamond') return [ring(4)];
+            if (kind === 'Hexagon') return [ring(6)];
+            if (kind === 'Heart') return [curve(120, t => {
+                const a = t * 2 * Math.PI, x = 16 * Math.sin(a) ** 3;
+                const y = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
+                return [(x + 16) / 32 * w, (11.93 - y) / 28.93 * h];
+            })];
+            if (kind === 'Triangle') return [P([0.5, 0], [1, 1], [0, 1], [0.5, 0])];
+            if (kind === 'Speech bubble') return [P([0, 0], [1, 0], [1, 0.75], [0.4, 0.75], [0.18, 1], [0.24, 0.75], [0, 0.75], [0, 0])];
+            const line = P([0, 0.5], [1, 0.5]);
+            return kind === 'Arrow' ? [line, P([0.75, 0], [1, 0.5], [0.75, 1])] : [line];
+        }
+
+        // Wobble re-samples each edge about every 1 mm and nudges it sideways
+        function shapePath(b) {
+            const rand = rng(b.seed);
+            return outline(b).map(pts => {
+                let out = pts;
+                if (b.wobble) {
+                    const a = rand() * 7, c = rand() * 7; let run = 0; out = [];
+                    for (let i = 1; i < pts.length; i++) {
+                        const [x, y] = pts[i - 1], dx = pts[i][0] - x, dy = pts[i][1] - y, len = Math.hypot(dx, dy);
+                        if (!len) continue;
+                        const n = Math.ceil(len);
+                        for (let j = out.length ? 1 : 0; j <= n; j++) {
+                            const t = j / n, d = run + len * t, off = b.wobble * (Math.sin(d * 0.23 + a) + 0.5 * Math.sin(d * 0.71 + c)) / 1.5;
+                            out.push([x + dx * t - dy / len * off, y + dy * t + dx / len * off]);
+                        }
+                        run += len;
+                    }
+                }
+                return 'M' + out.map(q => q.map(v => v.toFixed(2)).join()).join('L');
+            }).join('');
+        }
+
+        const shapeTransform = b => `translate(${b.x}, ${b.y}) rotate(${b.rotation}, ${b.w / 2}, ${b.h / 2})`;
+        function syncXY(b) {
+            ['x', 'y'].forEach(k => { const i = $(`block-${k}-${b.id}`); if (i && document.activeElement !== i) i.value = b[k]; });
+        }
+        function drawShape(b, W, H) {
+            const g = el('g', { class: `text-block-group ${b.id === selectedBlockId ? 'selected' : ''}`, 'data-id': b.id, transform: shapeTransform(b) }, canvas);
+            el('rect', { class: 'hitbox', x: -1, y: -1, width: b.w + 2, height: b.h + 2, style: 'stroke-width:0.4' }, g);
+            el('path', { d: shapePath(b), stroke: '#000', 'stroke-width': page.pen, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+            b._width = b.w; b._height = b.h;
+            syncXY(b);
+            return b.x < 0 || b.y < 0 || b.x + b.w > W || b.y + b.h > H;
+        }
+        function resize(b, w, h) {
+            const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+            b.w = +Math.max(1, w).toFixed(2); b.h = +Math.max(1, h).toFixed(2);
+            b.x = +(cx - b.w / 2).toFixed(2); b.y = +(cy - b.h / 2).toFixed(2);
+        }
+
+        $('shapePanel').innerHTML = `<div class="row"><label>Shape</label><select data-k="kind">${Object.keys(KINDS).map(k => `<option>${k}</option>`).join('')}</select></div>` +
+            [['w', 'Width (mm)', 1, 250, 0.5], ['h', 'Height (mm)', 1, 250, 0.5], ['rotation', 'Rotation (°)', 0, 360, 1], ['wobble', 'Hand-drawn wobble (mm)', 0, 1.5, 0.05], ['points', 'Star points', 3, 12, 1], ['round', 'Corner radius (mm)', 0, 20, 0.5]]
+                .map(([k, label, min, max, step]) => `<div id="row-${k}"><div class="row"><label>${label}</label><input type="number" data-k="${k}" min="${min}" max="${max}" step="${step}" style="width:75px"></div><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}"></div>`).join('') +
+            `<label><input type="checkbox" data-k="lock"> Keep proportions</label>
+             <div class="row"><button class="btn-small" onclick="duplicateBlock()">Duplicate shape</button><button class="btn-small" id="shapeSeed">Re-roll wobble</button></div>`;
+
+        function syncShape(b, skip) {
+            $('shapePanel').querySelectorAll('[data-k]').forEach(i => { if (i !== skip) i[i.type === 'checkbox' ? 'checked' : 'value'] = b[i.dataset.k]; });
+            $('row-points').style.display = b.kind === 'Star' ? '' : 'none';
+            $('row-round').style.display = b.kind === 'Box' ? '' : 'none';
+        }
+        $('shapePanel').addEventListener('input', e => {
+            const b = textBlocks.find(b => b.id === selectedBlockId), t = e.target, k = t.dataset.k;
+            if (!b || !k) return;
+            const v = t.type === 'checkbox' ? t.checked : k === 'kind' ? t.value : parseFloat(t.value);
+            if (Number.isNaN(v)) return;
+            if (k === 'w' || k === 'h') {
+                const ratio = b.lock ? Math.max(1, v) / b[k] : 1;
+                resize(b, k === 'w' ? v : b.w * ratio, k === 'h' ? v : b.h * ratio);
+            } else b[k] = k === 'points' ? Math.max(3, Math.round(v)) : v;
+            if (k === 'kind') renderTextBlocksUI();
+            syncShape(b, t);
+            renderText();
+        });
+        $('shapeSeed').addEventListener('click', () => {
+            textBlocks.find(b => b.id === selectedBlockId).seed = 1 + Math.floor(Math.random() * 1e6);
+            renderText();
+        });
+
+        Object.entries(KINDS).forEach(([kind, [w, h, lock]]) => {
+            const button = document.createElement('button');
+            button.title = 'Add ' + kind.toLowerCase();
+            button.setAttribute('aria-label', button.title);
+            const d = shapePath({ kind, w: 20, h: kind === 'Arrow' ? 10 : 20, round: 0, points: 5, wobble: 0, seed: 1 });
+            button.innerHTML = `<svg viewBox="-1 -1 22 ${kind === 'Arrow' ? 12 : 22}"><path d="${d}"/></svg>`;
+            button.onclick = () => {
+                const [W, H] = dims(), shift = textBlocks.filter(b => b.type).length % 5 * 3;
+                addBlock({ id: blockIdCounter++, type: 'shape', kind, w, h, lock, x: +((W - w) / 2 + shift).toFixed(1), y: +((H - h) / 2 + shift).toFixed(1),
+                    rotation: 0, wobble: 0, points: 5, round: 0, seed: 1 + Math.floor(Math.random() * 1e6) });
+            };
+            $('palette').appendChild(button);
+        });
+
+        function addBlock(block) {
+            textBlocks.push(block);
+            selectedBlockId = block.id;
+            renderTextBlocksUI();
+            selectBlock(block.id);
+        }
+        const nextY = () => Math.max(page.top, ...textBlocks.filter(b => !b.type).map(b => b.y + b._height + 4));
+        $('addBlockBtn').addEventListener('click', () => addBlock(createDefaultBlock(blockIdCounter++, nextY())));
+        function duplicateBlock() {
+            const b = textBlocks.find(b => b.id === selectedBlockId);
+            if (b) addBlock({ ...b, id: blockIdCounter++, ...(b.type ? { x: b.x + 5, y: b.y + 5 } : { y: nextY() }) });
+        }
+
+        let resizing = false;
         function getMousePosition(evt) {
             const pt = canvas.createSVGPoint();
-            pt.x = evt.clientX;
-            pt.y = evt.clientY;
+            pt.x = evt.clientX; pt.y = evt.clientY;
             return pt.matrixTransform(canvas.getScreenCTM().inverse());
         }
-
-        canvas.addEventListener('mousedown', (e) => {
+        canvas.addEventListener('pointerdown', e => {
             const group = e.target.closest('.text-block-group');
-            if (group) {
-                const id = parseInt(group.getAttribute('data-id'));
-                if (selectedBlockId !== id) selectBlock(id);
-                
-                dragTargetId = id;
-                const block = textBlocks.find(b => b.id === dragTargetId);
-                const mousePos = getMousePosition(e);
-                
-                dragOffsetX = mousePos.x - block.x;
-                dragOffsetY = mousePos.y - block.y;
-            } else {
-                if (selectedBlockId !== null) {
-                    selectedBlockId = null;
-                    renderTextBlocksUI();
-                    renderText();
-                    document.getElementById('propertiesPanel').style.display = 'none';
-                    document.getElementById('noSelectionMsg').style.display = 'block';
-                }
+            if (!group) { selectBlock(null); return; }
+            resizing = e.target.classList.contains('handle');
+            dragTargetId = +group.getAttribute('data-id');
+            const b = textBlocks.find(b => b.id === dragTargetId), p = getMousePosition(e);
+            dragOffsetX = p.x - b.x; dragOffsetY = p.y - b.y;
+            canvas.setPointerCapture(e.pointerId);
+            selectBlock(dragTargetId);
+        });
+        canvas.addEventListener('pointermove', e => {
+            if (dragTargetId === null) return;
+            const b = textBlocks.find(b => b.id === dragTargetId), p = getMousePosition(e);
+            if (resizing) {
+                const a = -b.rotation * Math.PI / 180, dx = p.x - b.x - b.w / 2, dy = p.y - b.y - b.h / 2;
+                const w = 2 * Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) - 2, h = 2 * Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) - 2;
+                resize(b, w, b.lock || e.shiftKey ? Math.max(1, w) * b.h / b.w : h);
+                syncShape(b);
+                return renderText();
             }
+            b.x = +(p.x - dragOffsetX).toFixed(1); b.y = +(p.y - dragOffsetY).toFixed(1);
+            renderText();
+        });
+        ['pointerup', 'pointercancel'].forEach(n => canvas.addEventListener(n, () => dragTargetId = null));
+
+        document.addEventListener('keydown', e => {
+            const b = textBlocks.find(b => b.id === selectedBlockId);
+            const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+            if (!b || !m || e.target.matches('input, textarea, select')) return;
+            e.preventDefault();
+            const step = e.shiftKey ? 5 : 0.5;
+            b.x = +(b.x + m[0] * step).toFixed(2);
+            b.y += m[1] * (page.snap && !b.type && RULES[page.rule] || step);
+            renderText();
         });
 
-        canvas.addEventListener('mousemove', (e) => {
-            if (dragTargetId !== null) {
-                const mousePos = getMousePosition(e);
-                const block = textBlocks.find(b => b.id === dragTargetId);
-                block.x = Math.round(mousePos.x - dragOffsetX);
-                block.y = Math.round(mousePos.y - dragOffsetY);
-                
-                const xInput = document.getElementById(`block-x-${dragTargetId}`);
-                const yInput = document.getElementById(`block-y-${dragTargetId}`);
-                if (xInput) xInput.value = block.x;
-                if (yInput) yInput.value = block.y;
-                
-                renderText();
-            }
-        });
-
-        canvas.addEventListener('mouseup', () => { dragTargetId = null; });
-        canvas.addEventListener('mouseleave', () => { dragTargetId = null; });
-
-        document.getElementById('exportBtn').addEventListener('click', () => {
-            const exportCanvas = canvas.cloneNode(true);
-            exportCanvas.querySelectorAll('.hitbox').forEach(el => el.remove());
-            const svgData = new XMLSerializer().serializeToString(exportCanvas);
-            const blob = new Blob([svgData], {type: "image/svg+xml;charset=utf-8"});
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = "plotter_handwriting.svg";
-            document.body.appendChild(link);
+        $('exportBtn').addEventListener('click', () => {
+            const copy = canvas.cloneNode(true), [W, H] = dims();
+            copy.querySelectorAll('#guides, .hitbox').forEach(n => n.remove());
+            copy.removeAttribute('style'); copy.removeAttribute('id');
+            copy.setAttribute('width', W + 'mm'); copy.setAttribute('height', H + 'mm');
+            const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
+            const link = document.createElement('a');
+            link.href = url; link.download = `plot_${W}x${H}mm.svg`;
             link.click();
-            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         });
 
-        // Initialize and trigger auto-loading
+        try {
+            const saved = JSON.parse(localStorage.getItem('plotterState'));
+            if (saved && saved.textBlocks.length) {
+                Object.assign(page, saved.page);
+                textBlocks = saved.textBlocks;
+                blockIdCounter = Math.max(...textBlocks.map(b => b.id)) + 1;
+            }
+        } catch (e) {}
+
+        [['paper', PAPERS], ['rule', RULES]].forEach(([id, list]) => Object.keys(list).forEach(k => $(id).add(new Option(k, k))));
+        const syncPage = () => Object.keys(page).forEach(k => $(k)[typeof page[k] === 'boolean' ? 'checked' : 'value'] = page[k]);
+        Object.keys(page).forEach(k => $(k).addEventListener('input', e => {
+            const t = e.target;
+            page[k] = t.type === 'checkbox' ? t.checked : (k === 'paper' || k === 'rule') ? t.value : parseFloat(t.value) || 0;
+            if (k === 'paper') {
+                const small = PAPERS[page.paper][0] <= 210;
+                Object.assign(page, { land: small && !/^A5/.test(page.paper), top: small ? 15 : 30, margin: small ? 6 : 32 });
+                syncPage();
+            }
+            renderText();
+        }));
+        syncPage();
+        window.addEventListener('resize', renderText);
+
         loadHostedFonts().then(() => {
             renderTextBlocksUI();
-            renderText();
-            selectBlock(1);
+            selectBlock(textBlocks[0].id);
         });
     </script>
 </body>
